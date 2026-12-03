@@ -1,0 +1,28 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGODB_URI")
+}
+
+type Historico {
+  nota Int
+  data String
+}
+
+model Obra {
+  mongoId       String      @id @default(auto()) @map("_id") @db.ObjectId
+  id            Int         @unique
+  titulo        String
+  tipo          String
+  totalUnidades Int?
+  progresso     Int?        @default(0)
+  favorito      Boolean?    @default(false)
+  nota          Int?
+  historico     Historico[]
+  deletedAt     String?
+
+  @@map("obras")
+}
