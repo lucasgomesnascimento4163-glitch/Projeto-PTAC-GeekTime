@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete } from '../api'
 
+const LIMITE = 10
+
 const criarObra = (dados) => apiPost('/obras', dados)
 const atualizarObra = (id, novosDados) => apiPut(`/obras/${id}`, novosDados)
 const excluirObra = (id) => apiDelete(`/obras/${id}`)
@@ -12,10 +14,11 @@ const CATEGORIAS = [
   { id: 'favoritas', nome: 'Favoritas', jp: 'お気に入り' },
 ]
 
-const caminhoDe = (filtro) => {
-  if (filtro === 'favoritas') return '/obras/favoritas'
-  if (filtro === 'todos') return '/obras'
-  return `/obras?tipo=${filtro}`
+const caminhoDe = (filtro, pagina) => {
+  const params = new URLSearchParams({ page: pagina, limit: LIMITE })
+  if (filtro === 'favoritas') return `/obras/favoritas?${params}`
+  if (filtro !== 'todos') params.set('tipo', filtro)
+  return `/obras?${params}`
 }
 
 const combina = (filtro, obra) => {
@@ -36,6 +39,11 @@ export default function ListaObras() {
   const [erro, setErro] = useState(null)
   const [editando, setEditando] = useState(null)
   const [filtro, setFiltro] = useState('todos')
+  const [pagina, setPagina] = useState(1)
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: LIMITE, totalPages: 0 })
+  const [versao, setVersao] = useState(0)
+
+  const recarregar = () => setVersao(v => v + 1)
 
   useEffect(() => {
     const controle = new AbortController()
@@ -43,29 +51,46 @@ export default function ListaObras() {
 
     async function buscar() {
       try {
-        setCarregando(true)
         setErro(null)
-        const data = await apiGet(caminhoDe(filtro), { signal })
-        setObras(data)
+        const resposta = await apiGet(caminhoDe(filtro, pagina), { signal })
+        if (resposta.data.length === 0 && pagina > 1) {
+          setPagina(pagina - 1)
+          return
+        }
+        setObras(resposta.data)
+        setMeta(resposta.meta)
       } catch (e) {
         if (e.name !== 'AbortError') {
         setErro(e instanceof TypeError ? 'Falha ao carregar obras' : mensagemDeErro(e))
         }
       } finally {
-        setCarregando(false)
+        if (!signal.aborted) setCarregando(false)
       }
     }
 
     buscar()
 
     return () => controle.abort()
-  }, [filtro])
+  }, [filtro, pagina, versao])
+
+  function trocarFiltro(id) {
+    if (id === filtro) return
+    setCarregando(true)
+    setPagina(1)
+    setFiltro(id)
+  }
+
+  function irParaPagina(numero) {
+    setCarregando(true)
+    setPagina(numero)
+  }
 
   async function tentarExcluir(id) {
     const prev = obras
     setObras(prev.filter(o => o.id !== id))
     try {
       await excluirObra(id)
+      recarregar()
     } catch (e) {
       setObras(prev)
       setErro(mensagemDeErro(e))
@@ -79,6 +104,7 @@ export default function ListaObras() {
       setObras(prev => prev
         .map(o => o.id === editada.id ? editada : o)
         .filter(o => combina(filtro, o)))
+      if (!combina(filtro, editada)) recarregar()
       return true
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -106,8 +132,9 @@ export default function ListaObras() {
 
     try {
       const nova = await criarObra(dados)
-      if (combina(filtro, nova)) setObras(prev => [...prev, nova])
       setEditando(null)
+      if (combina(filtro, nova)) setPagina(Math.max(1, Math.ceil((meta.total + 1) / LIMITE)))
+      recarregar()
     } catch (e) {
       setErro(mensagemDeErro(e))
     }
@@ -121,7 +148,7 @@ export default function ListaObras() {
             key={c.id}
             className={`categoria ${filtro === c.id ? 'ativa' : ''}`}
             aria-pressed={filtro === c.id}
-            onClick={() => setFiltro(c.id)}
+            onClick={() => trocarFiltro(c.id)}
           >
             <span className="categoria-nome">{c.nome}</span>
             <span className="categoria-jp">{c.jp}</span>
@@ -222,6 +249,16 @@ export default function ListaObras() {
           ))}
         </ul>
       )}
+
+      {!carregando && meta.total > 0 && (
+        <nav className="paginacao" aria-label="Paginação">
+          <button disabled={pagina <= 1} onClick={() => irParaPagina(pagina - 1)}>Anterior</button>
+          <span>
+            Página {meta.page} de {meta.totalPages} · {meta.total} {meta.total === 1 ? 'obra' : 'obras'}
+          </span>
+          <button disabled={pagina >= meta.totalPages} onClick={() => irParaPagina(pagina + 1)}>Próxima</button>
+        </nav>
+      )}
     </div>
   )
-}
+};

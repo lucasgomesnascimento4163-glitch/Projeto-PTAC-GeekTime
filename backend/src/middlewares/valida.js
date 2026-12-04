@@ -2,7 +2,7 @@ import { erroFormat } from './errorHandler.js';
 
 export function valida(schema) {
   return (req, res, next) => {
-    const result = schema.safeParse(req.body);
+    const result = schema.safeParse(req.body ?? {});
 
     if (!result.success) {
       return res.status(400).json(
@@ -13,4 +13,4 @@ export function valida(schema) {
     req.body = result.data;
     next();
   };
-}
+};

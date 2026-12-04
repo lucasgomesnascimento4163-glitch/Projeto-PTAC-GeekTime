@@ -1,8 +1,6 @@
 import { prisma } from "../config/prisma.js";
 
-function semMongoId({ mongoId, ...obra }) {
-  return obra;
-}
+const ativas = { deletedAt: null };
 
 function comHistorico(dados) {
   const { historico, ...resto } = dados;
@@ -10,47 +8,54 @@ function comHistorico(dados) {
   return { ...resto, historico: { set: historico } };
 }
 
-export async function findAll() {
-  const obras = await prisma.obra.findMany();
-  return obras.map(semMongoId);
+function montarWhere({ tipo, favorito, q }) {
+  const where = { ...ativas };
+  if (tipo) where.tipo = tipo;
+  if (favorito !== undefined) where.favorito = favorito;
+  if (q) where.titulo = { contains: q, mode: 'insensitive' };
+  return where;
+}
+
+export async function findPage({ tipo, favorito, q, orderBy, skip, take }) {
+  const where = montarWhere({ tipo, favorito, q });
+  const [data, total] = await Promise.all([
+    prisma.obra.findMany({ where, orderBy, skip, take }),
+    prisma.obra.count({ where })
+  ]);
+  return { data, total };
+}
+
+export async function findTitulos() {
+  return prisma.obra.findMany({
+    where: ativas,
+    select: { id: true, titulo: true }
+  });
 }
 
 export async function findById(id) {
-  const obra = await prisma.obra.findUnique({ where: { id } });
-  return obra ? semMongoId(obra) : null;
+  return prisma.obra.findUnique({ where: { id } });
 }
 
 export async function create(payload) {
-  const ultima = await prisma.obra.findFirst({
-    orderBy: { id: 'desc' },
-    select: { id: true }
+  return prisma.obra.create({
+    data: comHistorico({ ...payload, deletedAt: null })
   });
-  const obra = await prisma.obra.create({
-    data: comHistorico({ id: ultima ? ultima.id + 1 : 1, ...payload })
-  });
-  return semMongoId(obra);
 }
 
-export async function update(id, payload) {
-  const { id: _ignorado, ...dados } = payload;
-  const obra = await prisma.obra.update({
+export async function update(id, dados) {
+  return prisma.obra.update({
     where: { id },
     data: comHistorico(dados)
   });
-  return semMongoId(obra);
 }
 
-export async function saveAll(lista) {
-  const ids = lista.map(obra => obra.id);
-  await prisma.$transaction([
-    prisma.obra.deleteMany({ where: { id: { notIn: ids } } }),
-    ...lista.map(obra => {
-      const { id, ...dados } = obra;
-      return prisma.obra.upsert({
-        where: { id },
-        update: comHistorico(dados),
-        create: comHistorico(obra)
-      });
-    })
-  ]);
+export async function softDelete(id) {
+  await prisma.obra.update({
+    where: { id },
+    data: { deletedAt: new Date().toISOString() }
+  });
+}
+
+export async function remove(id) {
+  await prisma.obra.delete({ where: { id } });
 }

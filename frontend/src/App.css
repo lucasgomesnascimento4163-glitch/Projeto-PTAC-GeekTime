@@ -293,3 +293,22 @@ progress::-moz-progress-bar {
     padding: 24px 16px 48px;
   }
 }
+
+.paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  color: var(--suave);
+}
+
+.paginacao button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.paginacao button:disabled:hover {
+  border-color: var(--borda);
+  color: var(--branco);
+}

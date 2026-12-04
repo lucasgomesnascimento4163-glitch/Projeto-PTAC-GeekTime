@@ -13,8 +13,7 @@ type Historico {
 }
 
 model Obra {
-  mongoId       String      @id @default(auto()) @map("_id") @db.ObjectId
-  id            Int         @unique
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
   titulo        String
   tipo          String
   totalUnidades Int?

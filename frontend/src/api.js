@@ -9,6 +9,14 @@ export class ApiError extends Error {
   }
 }
 
+function mensagemDoCorpo({ message, details }) {
+  if (details && typeof details === 'object') {
+    const campos = Object.values(details).flat().join(', ')
+    if (campos) return `${message}: ${campos}`
+  }
+  return message
+}
+
 async function requisicao(caminho, opcoes = {}) {
   const { signal, headers: headersDaChamada, ...resto } = opcoes
   const url = `${BASE_URL}${caminho}`
@@ -23,9 +31,7 @@ async function requisicao(caminho, opcoes = {}) {
   const resp = await fetch(url, configuracoes)
   if (!resp.ok) {
     const corpo = await resp.json().catch(() => ({}))
-    const erro = corpo.detalhe ?? corpo.erro
-    const mensagem = erro && typeof erro === 'object' ? Object.values(erro).flat().join(', ') : erro
-    throw new ApiError(resp.status, resp.statusText, mensagem)
+    throw new ApiError(resp.status, resp.statusText, mensagemDoCorpo(corpo ?? {}))
   }
   if (resp.status === 204) return null
   return await resp.json()
@@ -45,4 +51,4 @@ export async function apiPut(caminho, body, opcoes = {}) {
 
 export async function apiDelete(caminho, opcoes = {}) {
   return requisicao(caminho, { method: 'DELETE', ...opcoes })
-}
+};
